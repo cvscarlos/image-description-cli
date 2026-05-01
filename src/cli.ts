@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+import { Command, InvalidArgumentError } from "commander";
+
+import { runDoctor } from "./commands/doctor.js";
+import { runInspect } from "./commands/inspect.js";
+import { runProcess } from "./commands/process.js";
+import type { ProcessOptions } from "./types.js";
+
+const program = new Command();
+
+program.name("image-description").description("Prepare local image metadata inputs").version("0.1.0");
+
+program
+  .command("process")
+  .argument("<inputDir>", "directory of source images")
+  .option("--out-dir <path>", "output directory. Defaults to an OS temp directory.")
+  .option("--long-edge <n>", "proxy image longest edge in pixels", parsePositiveInteger, 1600)
+  .option("--quality <n>", "JPG quality from 1 to 100", parseQuality, 70)
+  .option("--target-size <size>", "target proxy JPG size for ImageMagick, for example 100KB", parseTargetSize, "100KB")
+  .option("--concurrency <n>", "number of images to process at once", parsePositiveInteger, 2)
+  .option("--force", "reserved for future cache reprocessing", false)
+  .action(async (inputDir: string, commandOptions: ProcessOptions) => {
+    await runProcess(inputDir, commandOptions);
+  });
+
+program.command("doctor").description("check local tool availability").action(runDoctor);
+
+program.command("inspect").argument("<imagePath>", "image to inspect").action(runInspect);
+
+program.parseAsync().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : "Unknown error";
+  console.error(message);
+  process.exitCode = 1;
+});
+
+function parsePositiveInteger(value: string): number {
+  const parsed = Number(value);
+
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new InvalidArgumentError("value must be a positive integer");
+  }
+
+  return parsed;
+}
+
+function parseQuality(value: string): number {
+  const parsed = parsePositiveInteger(value);
+
+  if (parsed > 100) {
+    throw new InvalidArgumentError("quality must be between 1 and 100");
+  }
+
+  return parsed;
+}
+
+function parseTargetSize(value: string): string {
+  if (!/^\d+(?:KB|MB)$/i.test(value)) {
+    throw new InvalidArgumentError("target size must look like 100KB or 1MB");
+  }
+
+  return value.toUpperCase();
+}
