@@ -4,7 +4,10 @@ import { Command, InvalidArgumentError } from "commander";
 import { runDoctor } from "./commands/doctor.js";
 import { runInspect } from "./commands/inspect.js";
 import { runProcess } from "./commands/process.js";
+import { loadLocalEnv } from "./services/env.js";
 import type { ProcessOptions } from "./types.js";
+
+loadLocalEnv();
 
 const program = new Command();
 
@@ -17,6 +20,7 @@ program
   .option("--long-edge <n>", "proxy image longest edge in pixels", parsePositiveInteger, 1600)
   .option("--quality <n>", "JPG quality from 1 to 100", parseQuality, 70)
   .option("--target-size <size>", "target proxy JPG size for ImageMagick, for example 100KB", parseTargetSize, "100KB")
+  .option("--geocode-precision <n>", "decimal places for rounded GPS geocode cache keys", parseGeocodePrecision, 4)
   .option("--concurrency <n>", "number of images to process at once", parsePositiveInteger, 2)
   .option("--force", "reserved for future cache reprocessing", false)
   .action(async (inputDir: string, commandOptions: ProcessOptions) => {
@@ -59,4 +63,14 @@ function parseTargetSize(value: string): string {
   }
 
   return value.toUpperCase();
+}
+
+function parseGeocodePrecision(value: string): number {
+  const parsed = parsePositiveInteger(value);
+
+  if (parsed > 7) {
+    throw new InvalidArgumentError("geocode precision must be between 1 and 7");
+  }
+
+  return parsed;
 }

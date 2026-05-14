@@ -32,14 +32,29 @@ export interface ProcessedImageRecord {
   error?: string;
   exif?: ExifSubset;
   fileHash: string;
+  geocode?: GeocodeResult;
+  geocodeCacheKey?: string;
+  geocodeError?: string;
   proxyPath?: string;
   sourcePath: string;
   status: "failed" | "processed";
 }
 
+export interface GeocodeResult {
+  city?: string;
+  country?: string;
+  countryCode?: string;
+  formattedAddress?: string;
+  placeId?: string;
+  plusCode?: string;
+  region?: string;
+  resultTypes: string[];
+}
+
 export interface ProcessOptions {
   concurrency: number;
   force: boolean;
+  geocodePrecision: number;
   longEdge: number;
   outDir?: string;
   quality: number;

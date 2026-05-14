@@ -9,6 +9,7 @@ export async function runDoctor(): Promise<void> {
   console.log(chalk.bold("image-description doctor"));
   console.log(`image proxy tool: ${formatTool(tools.imageTool)}`);
   console.log(`metadata tool: ${formatTool(tools.exifTool)}`);
+  console.log(`google maps api key: ${formatBoolean(Boolean(process.env.GOOGLE_MAPS_API_KEY))}`);
 
   const magickVersion = await getCommandVersion("magick");
   const exiftoolVersion = await getExiftoolVersion();
