@@ -1,10 +1,23 @@
+import { access, constants } from "node:fs/promises";
+
 import { execa } from "execa";
 
 import type { ToolAvailability } from "../types.js";
 
-async function commandExists(command: string): Promise<boolean> {
+const WHICH_COMMAND = process.platform === "win32" ? "where" : "which";
+
+export async function commandExists(commandOrPath: string): Promise<boolean> {
+  if (commandOrPath.includes("/") || commandOrPath.includes("\\")) {
+    try {
+      await access(commandOrPath, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   try {
-    await execa("command", ["-v", command], { shell: true });
+    await execa(WHICH_COMMAND, [commandOrPath]);
     return true;
   } catch {
     return false;

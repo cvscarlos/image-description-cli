@@ -1,7 +1,8 @@
 import { execa } from "execa";
 import chalk from "chalk";
 
-import { getCommandVersion, detectTools } from "../utils/tools.js";
+import { AI_CLI_NAMES, resolveAiCommand } from "../services/aiCli.js";
+import { commandExists, detectTools, getCommandVersion } from "../utils/tools.js";
 
 export async function runDoctor(): Promise<void> {
   const tools = await detectTools();
@@ -10,6 +11,15 @@ export async function runDoctor(): Promise<void> {
   console.log(`image proxy tool: ${formatTool(tools.imageTool)}`);
   console.log(`metadata tool: ${formatTool(tools.exifTool)}`);
   console.log(`google maps api key: ${formatBoolean(Boolean(process.env.GOOGLE_MAPS_API_KEY))}`);
+  console.log(chalk.dim("  enable Geocoding API + Places API (New) for the same key"));
+
+  for (const cli of AI_CLI_NAMES) {
+    const command = resolveAiCommand(cli);
+    const overridden = command.display !== cli;
+    const label = overridden ? `${cli} cli (via ${command.display})` : `${cli} cli`;
+
+    console.log(`${label}: ${formatBoolean(await commandExists(command.command))}`);
+  }
 
   const magickVersion = await getCommandVersion("magick");
   const exiftoolVersion = await getExiftoolVersion();

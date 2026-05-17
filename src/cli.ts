@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { Command, InvalidArgumentError } from "commander";
 
+import { runDescribe } from "./commands/describe.js";
 import { runDoctor } from "./commands/doctor.js";
 import { runInspect } from "./commands/inspect.js";
 import { runProcess } from "./commands/process.js";
+import { AI_CLI_NAMES } from "./services/aiCli.js";
 import { loadLocalEnv } from "./services/env.js";
-import type { ProcessOptions } from "./types.js";
+import type { AiCliName, DescribeOptions, ProcessOptions } from "./types.js";
 
 loadLocalEnv();
 
@@ -25,6 +27,20 @@ program
   .option("--force", "reserved for future cache reprocessing", false)
   .action(async (inputDir: string, commandOptions: ProcessOptions) => {
     await runProcess(inputDir, commandOptions);
+  });
+
+program
+  .command("describe")
+  .argument("[outDir]", "parent of image-description-cli/ from a previous process run. Defaults to OS temp.")
+  .option("--ai <cli>", `AI CLI to call (${AI_CLI_NAMES.join("|")})`, parseAiCli, "codex")
+  .option("--ai-command <command>", "command to launch the AI CLI (overrides PATH and *_COMMAND env vars)")
+  .option("--ai-command-arg <arg>", "argument passed before generated AI CLI args; repeat for multiple args", collectValues, [])
+  .option("--ai-model <id>", "model id passed through to the AI CLI")
+  .option("--base-description <text>", "shoot context appended to the prompt")
+  .option("--base-description-file <path>", "markdown file with shoot context (mutually exclusive with --base-description)")
+  .option("--concurrency <n>", "number of images to describe at once", parsePositiveInteger, 2)
+  .action(async (outDir: string | undefined, commandOptions: DescribeOptions) => {
+    await runDescribe({ ...commandOptions, outDir });
   });
 
 program.command("doctor").description("check local tool availability").action(runDoctor);
@@ -73,4 +89,16 @@ function parseGeocodePrecision(value: string): number {
   }
 
   return parsed;
+}
+
+function parseAiCli(value: string): AiCliName {
+  if ((AI_CLI_NAMES as readonly string[]).includes(value)) {
+    return value as AiCliName;
+  }
+
+  throw new InvalidArgumentError(`--ai must be one of: ${AI_CLI_NAMES.join(", ")}`);
+}
+
+function collectValues(value: string, previous: string[]): string[] {
+  return [...previous, value];
 }

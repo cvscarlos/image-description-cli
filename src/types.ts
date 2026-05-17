@@ -29,6 +29,8 @@ export interface ExifSubset {
 }
 
 export interface ProcessedImageRecord {
+  description?: ImageDescription;
+  descriptionError?: string;
   error?: string;
   exif?: ExifSubset;
   fileHash: string;
@@ -40,15 +42,44 @@ export interface ProcessedImageRecord {
   status: "failed" | "processed";
 }
 
+export interface ImageDescription {
+  description: string;
+  location?: string;
+  tags: string[];
+  technicalStyle: string[];
+  title: string;
+  utility: string[];
+}
+
+export interface DescribeOptions {
+  ai: AiCliName;
+  aiCommand?: string;
+  aiCommandArg?: string[];
+  aiModel?: string;
+  baseDescription?: string;
+  baseDescriptionFile?: string;
+  concurrency: number;
+  outDir?: string;
+}
+
+export type AiCliName = "claude" | "codex" | "copilot" | "gemini";
+
 export interface GeocodeResult {
   city?: string;
   country?: string;
   countryCode?: string;
-  formattedAddress?: string;
+  landmark?: Landmark;
   placeId?: string;
   plusCode?: string;
   region?: string;
   resultTypes: string[];
+}
+
+export interface Landmark {
+  distanceMeters: number;
+  name: string;
+  placeId: string;
+  types: string[];
 }
 
 export interface ProcessOptions {

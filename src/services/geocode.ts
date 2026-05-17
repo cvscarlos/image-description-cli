@@ -8,7 +8,6 @@ interface GoogleGeocodeAddressComponent {
 
 interface GoogleGeocodeResult {
   address_components?: GoogleGeocodeAddressComponent[];
-  formatted_address?: string;
   place_id?: string;
   types?: string[];
 }
@@ -20,6 +19,20 @@ interface GoogleGeocodeResponse {
   };
   results?: GoogleGeocodeResult[];
   status?: string;
+}
+
+const FATAL_GEOCODING_STATUSES = new Set([
+  "INVALID_REQUEST",
+  "OVER_DAILY_LIMIT",
+  "OVER_QUERY_LIMIT",
+  "REQUEST_DENIED",
+]);
+
+export class GeocodingFatalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GeocodingFatalError";
+  }
 }
 
 export function buildGeocodeCacheKey(latitude: number, longitude: number, precision: number): string {
@@ -44,7 +57,13 @@ export async function reverseGeocodeWithGoogle(input: {
   const data = (await response.json()) as GoogleGeocodeResponse;
 
   if (data.status && data.status !== "OK" && data.status !== "ZERO_RESULTS") {
-    throw new Error(`Google Maps Geocoding request failed with status ${data.status}`);
+    const message = `Google Maps Geocoding request failed with status ${data.status}`;
+
+    if (FATAL_GEOCODING_STATUSES.has(data.status)) {
+      throw new GeocodingFatalError(message);
+    }
+
+    throw new Error(message);
   }
 
   const result = data.results?.[0];
@@ -57,7 +76,6 @@ export async function reverseGeocodeWithGoogle(input: {
     city: findAddressComponent(result, ["locality", "postal_town"]),
     country: findAddressComponent(result, ["country"]),
     countryCode: findAddressComponent(result, ["country"], "short_name"),
-    formattedAddress: result.formatted_address,
     placeId: result.place_id,
     plusCode: data.plus_code?.compound_code ?? data.plus_code?.global_code,
     region: findAddressComponent(result, ["administrative_area_level_1"]),
