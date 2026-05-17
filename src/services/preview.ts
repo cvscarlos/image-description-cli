@@ -39,10 +39,12 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .card.failed { box-shadow: 0 0 0 1px #d33; }
 .card img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: block; background: #eee; }
 .card .body { padding: 12px 14px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
-.card h2 { font-size: 14px; margin: 0; line-height: 1.3; }
-.card .desc { font-size: 12px; color: #555; margin: 0; }
+.card h2 { font-size: 14px; margin: 0; line-height: 1.3; display: flex; align-items: flex-start; gap: 6px; }
+.card h2 .label { flex: 1; }
+.card .desc { font-size: 12px; color: #555; margin: 0; display: flex; align-items: flex-start; gap: 6px; }
+.card .desc .label { flex: 1; }
 @media (prefers-color-scheme: dark) { .card .desc { color: #aaa; } }
-.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; align-items: center; }
 .tag { font-size: 10px; padding: 2px 8px; background: #eee; border-radius: 999px; color: #444; }
 @media (prefers-color-scheme: dark) { .tag { background: #2a2a2a; color: #bbb; } }
 .meta { font-size: 11px; color: #888; margin-top: auto; padding-top: 6px; border-top: 1px solid rgba(128,128,128,.15); }
@@ -51,6 +53,13 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .error { font-size: 11px; color: #d33; font-family: ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
 .placeholder { width: 100%; aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; background: #eee; color: #888; font-size: 12px; }
 @media (prefers-color-scheme: dark) { .placeholder { background: #222; color: #666; } }
+.copy { cursor: pointer; font: inherit; font-size: 10px; line-height: 1; padding: 2px 6px; background: transparent; border: 1px solid rgba(128,128,128,.3); border-radius: 4px; color: #888; flex: none; transition: background .15s, color .15s, border-color .15s; }
+.copy:hover { background: rgba(128,128,128,.12); color: #444; }
+@media (prefers-color-scheme: dark) { .copy:hover { color: #ddd; } }
+.copy.copied { background: #16a34a; color: #fff; border-color: transparent; }
+.file-link { cursor: pointer; background: transparent; border: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted rgba(128,128,128,.5); text-underline-offset: 3px; }
+.file-link:hover { text-decoration-color: currentColor; }
+.file-link.copied { color: #16a34a; text-decoration-color: #16a34a; }
 </style>
 </head>
 <body>
@@ -67,6 +76,23 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 <main class="grid">
 ${cards}
 </main>
+<script>
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-copy]");
+  if (!target) return;
+  const text = target.getAttribute("data-copy");
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    target.classList.add("copied");
+    const original = target.getAttribute("data-label") || target.textContent;
+    if (target.classList.contains("copy")) target.textContent = "copied";
+    setTimeout(() => {
+      target.classList.remove("copied");
+      if (target.classList.contains("copy")) target.textContent = original;
+    }, 1200);
+  }).catch((err) => { console.error("clipboard write failed", err); });
+});
+</script>
 </body>
 </html>
 `;
@@ -86,12 +112,22 @@ function renderCard(htmlDir: string, record: ProcessedImageRecord): string {
     classes.push("pending");
   }
 
+  const hasTitle = Boolean(record.description?.title);
+  const hasDescText = Boolean(record.description?.description);
+  const tags = record.description?.tags ?? [];
   const title = record.description?.title || basename(record.sourcePath);
   const descText = record.description?.description ?? (record.descriptionError ? "" : "pending — run create-script + run-ai-describe.sh + parse-ai-results");
-  const tags = record.description?.tags ?? [];
+
+  const titleCopy = hasTitle
+    ? `<button class="copy" type="button" data-copy="${escapeAttr(record.description?.title ?? "")}" data-label="copy" title="copy title">copy</button>`
+    : "";
+
+  const descCopy = hasDescText
+    ? `<button class="copy" type="button" data-copy="${escapeAttr(record.description?.description ?? "")}" data-label="copy" title="copy description">copy</button>`
+    : "";
 
   const tagBlock = tags.length
-    ? `<div class="tags">${tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}</div>`
+    ? `<div class="tags">${tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}<button class="copy" type="button" data-copy="${escapeAttr(tags.join(", "))}" data-label="copy tags" title="copy tags as comma-separated list">copy tags</button></div>`
     : "";
 
   const metaParts: string[] = [];
@@ -104,7 +140,9 @@ function renderCard(htmlDir: string, record: ProcessedImageRecord): string {
     metaParts.push(`<strong>place</strong> ${escapeHtml([record.geocode.city, record.geocode.country].filter(Boolean).join(", "))}`);
   }
 
-  metaParts.push(`<strong>file</strong> ${escapeHtml(basename(record.sourcePath))}`);
+  const fileLink = `<strong>file</strong> <button type="button" class="file-link" data-copy="${escapeAttr(record.sourcePath)}" title="click to copy full source path">${escapeHtml(basename(record.sourcePath))}</button>`;
+
+  metaParts.push(fileLink);
 
   const metaBlock = `<div class="meta">${metaParts.join(" · ")}</div>`;
 
@@ -115,8 +153,8 @@ function renderCard(htmlDir: string, record: ProcessedImageRecord): string {
   return `<article class="${classes.join(" ")}">
 ${imageBlock}
 <div class="body">
-<h2>${escapeHtml(title)}</h2>
-${descText ? `<p class="desc">${escapeHtml(descText)}</p>` : ""}
+<h2><span class="label">${escapeHtml(title)}</span>${titleCopy}</h2>
+${descText ? `<p class="desc"><span class="label">${escapeHtml(descText)}</span>${descCopy}</p>` : ""}
 ${errorBlock}
 ${tagBlock}
 ${metaBlock}
