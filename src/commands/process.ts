@@ -120,7 +120,8 @@ async function processOneImage(
   googleMapsApiKey: string | undefined,
 ): Promise<ProcessedImageRecord> {
   const fileHash = await hashFile(imagePath);
-  const proxyPath = join(proxyDir, `${makeSafeRelativeName(inputDir, imagePath)}.jpg`);
+  const base = makeSafeRelativeName(inputDir, imagePath);
+  const proxyPath = join(proxyDir, `${base}.jpg`);
 
   try {
     await createProxyImage({
@@ -144,6 +145,7 @@ async function processOneImage(
     );
 
     return {
+      base,
       exif,
       fileHash,
       geocode: geocodeLookup.geocode,
@@ -159,6 +161,7 @@ async function processOneImage(
     }
 
     return {
+      base,
       error: error instanceof Error ? error.message : "Unknown processing error",
       fileHash,
       sourcePath: imagePath,

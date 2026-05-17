@@ -29,6 +29,7 @@ export interface ExifSubset {
 }
 
 export interface ProcessedImageRecord {
+  base: string;
   description?: ImageDescription;
   descriptionError?: string;
   error?: string;
@@ -51,14 +52,15 @@ export interface ImageDescription {
   utility: string[];
 }
 
-export interface DescribeOptions {
+export interface CreateScriptOptions {
   ai: AiCliName;
-  aiCommand?: string;
-  aiCommandArg?: string[];
   aiModel?: string;
   baseDescription?: string;
   baseDescriptionFile?: string;
-  concurrency: number;
+  outDir?: string;
+}
+
+export interface ParseAiResultsOptions {
   outDir?: string;
 }
 

@@ -1,7 +1,7 @@
 import { execa } from "execa";
 import chalk from "chalk";
 
-import { AI_CLI_NAMES, resolveAiCommand } from "../services/aiCli.js";
+import { AI_CLI_NAMES } from "../services/aiCli.js";
 import { commandExists, detectTools, getCommandVersion } from "../utils/tools.js";
 
 export async function runDoctor(): Promise<void> {
@@ -14,11 +14,7 @@ export async function runDoctor(): Promise<void> {
   console.log(chalk.dim("  enable Geocoding API + Places API (New) for the same key"));
 
   for (const cli of AI_CLI_NAMES) {
-    const command = resolveAiCommand(cli);
-    const overridden = command.display !== cli;
-    const label = overridden ? `${cli} cli (via ${command.display})` : `${cli} cli`;
-
-    console.log(`${label}: ${formatBoolean(await commandExists(command.command))}`);
+    console.log(`${cli} cli: ${formatBoolean(await commandExists(cli))}`);
   }
 
   const magickVersion = await getCommandVersion("magick");

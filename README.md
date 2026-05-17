@@ -5,9 +5,12 @@ Prepare a folder of photos for AI captioning. The CLI:
 1. Builds small JPG proxies.
 2. Extracts EXIF/GPS.
 3. Reverse‑geocodes and finds nearby landmarks (optional).
-4. Generates Unsplash‑style titles, descriptions, and tags using a local AI CLI you already have (`codex`, `gemini`, …) — no API keys required.
+4. Emits a shell script you run yourself to invoke whichever local AI CLI you already have (`codex`, `gemini`, …) — no API keys required by this tool.
+5. Parses the AI outputs into `metadata.jsonl` plus a reviewable `preview.html`.
 
-Everything lands in a single `metadata.jsonl` you can hand to any downstream tool.
+The AI call runs in your own terminal, in your own shell, with your own aliases, env, and credentials. Node never spawns an AI subprocess.
+
+See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the pipeline contract and per-AI command shapes.
 
 ## Quick start
 
@@ -17,43 +20,64 @@ npm install
 # 1. Build proxies, extract EXIF, geocode, find landmarks.
 npm run dev -- process /path/to/images
 
-# 2. Add AI titles, descriptions, and tags. Uses `codex` by default.
-npm run dev -- describe \
+# 2. Emit a shell script with one AI call per image.
+npm run dev -- create-script /path/to/images \
+  --ai gemini \
   --base-description "a sunny day at the zoo taking pictures of animals"
+
+# 3. Run the script in your own shell.
+bash /path/to/images/image-description-cli/run-ai-describe.sh
+# If your AI CLI is wired through a shell alias / function / NVM setup,
+# run it under an interactive shell so .zshrc/.bashrc is sourced:
+#   zsh -i /path/to/images/image-description-cli/run-ai-describe.sh
+
+# 4. Parse the per-image outputs into metadata + HTML.
+#    Pass the same `outDir` value you used for `process` and `create-script`
+#    — that's the parent of `image-description-cli/`, NOT the input image dir.
+npm run dev -- parse-ai-results /path/to/images
+
+# 5. Open the review page.
+open /path/to/images/image-description-cli/preview.html
 ```
 
-Both commands share the same `--out-dir` convention (defaults to OS temp). If you ran `process` with `--out-dir ~/Desktop`, pass the same flag to `describe`. Step 2 is optional; skip it if you only need EXIF + geocode.
+If `--out-dir` was passed to `process`, pass the same value as the positional argument to `create-script` and `parse-ai-results`. Without `--out-dir`, output lands under the OS temp directory (so the positional arg also defaults to OS temp). The positional argument is always **the parent of `image-description-cli/`** — the same path you gave to `--out-dir` — *not* the input image directory.
 
 ## Requirements
 
 - Node.js 24+
 - [ImageMagick](https://imagemagick.org/download/) (`magick`)
 - [ExifTool](https://exiftool.org/) (`exiftool`)
-- Optional: a local AI CLI for the `describe` step. Supported: `codex` (default), `gemini`, `claude`, `copilot`.
+- One local AI CLI: `codex` (default), `gemini`, `claude`, or `copilot`. The script invokes the bare name (`gemini`, etc.) in your shell, so anything that works when you type `gemini` in your terminal — alias, brew binary, wrapper script — will work here.
 
 Run `npm run doctor` to verify what you have.
 
 ## Output
 
-Everything is written to `<out-dir>/image-description-cli/`:
-
 ```
-image-description-cli/
-├── proxies/           # small JPGs, one per source image
-├── metadata.jsonl     # one line per image (EXIF + geocode + landmark + AI description)
-└── geocode-cache.json # rounded‑coordinate cache (geocode + landmark, reused across runs)
+<out-dir>/image-description-cli/
+├── proxies/
+│   ├── <base>.jpg            # process
+│   └── <base>.json           # written by the AI script (raw stdout)
+├── prompts/
+│   └── <base>.txt            # create-script
+├── run-ai-describe.sh        # create-script
+├── schema.json               # create-script (codex only)
+├── metadata.jsonl            # process + parse-ai-results
+├── geocode-cache.json        # process
+└── preview.html              # parse-ai-results
 ```
 
-If `--out-dir` is omitted, the parent is the OS temp directory.
+`<base>` is the source filename without its extension, so `IMG_2215.heic` becomes the trio `proxies/IMG_2215.jpg`, `prompts/IMG_2215.txt`, `proxies/IMG_2215.json`.
 
 ## Commands
 
-| Command                   | What it does                                                |
-| ------------------------- | ----------------------------------------------------------- |
-| `process <inputDir>`      | Scan a folder and produce proxies + metadata                |
-| `describe <metadataPath>` | Add AI titles, descriptions, and tags to a `metadata.jsonl` |
-| `inspect <imagePath>`     | Print EXIF for a single image                               |
-| `doctor`                  | Check tools and API keys                                    |
+| Command                          | What it does                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------- |
+| `process <inputDir>`             | Build proxies, extract EXIF, geocode, write `metadata.jsonl`.                                 |
+| `create-script [outDir]`         | Read `metadata.jsonl`, write per‑image prompts, emit `run-ai-describe.sh`. No AI calls.       |
+| *(you run the script yourself)*  | `bash <out-dir>/image-description-cli/run-ai-describe.sh` — fills `proxies/<base>.json`.       |
+| `parse-ai-results [outDir]`      | Parse the AI outputs, merge into `metadata.jsonl`, render `preview.html`. Idempotent.         |
+| `doctor`                         | Check tools, API keys, and AI CLI availability.                                               |
 
 ## `process` options
 
@@ -66,62 +90,65 @@ If `--out-dir` is omitted, the parent is the OS temp directory.
 | `--geocode-precision`  | `4`     | Decimal places used to round GPS before geocoding (cache key).    |
 | `--concurrency <n>`    | `2`     | Number of images processed in parallel.                           |
 
-## `describe` options
-
-Takes the `metadata.jsonl` written by `process` and rewrites it in place, adding a `description` field per image (title, description, technical style, tags, optional location, utility). Calls a local AI CLI under the hood — pick the one you already use.
+## `create-script` options
 
 | Option                           | Default   | Description                                                                                       |
 | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------- |
-| `[outDir]` (positional)          | OS temp   | Parent of `image-description-cli/` from a previous `process` run. Same default as `process`.      |
-| `--ai <cli>`                     | `codex`   | Which CLI to call: `codex`, `gemini`, `claude`, `copilot`.                                        |
-| `--ai-command <command>`         | —         | Command used to launch the AI CLI. Overrides PATH and `*_COMMAND` env vars.                       |
-| `--ai-command-arg <arg>`         | —         | Argument passed before generated AI CLI args. Repeat for multiple args.                           |
+| `[outDir]` (positional)          | OS temp   | Parent of `image-description-cli/` from a previous `process` run.                                 |
+| `--ai <cli>`                     | `codex`   | Which CLI the emitted script will call: `codex`, `gemini`, `claude`, `copilot`.                   |
 | `--ai-model <id>`                | see below | Override the model. Pass `gpt-5`, `gemini-2.5-pro`, `claude-sonnet-4-6`, etc. for higher quality. |
-| `--base-description <text>`      | —         | Shoot context appended to the prompt.                                                             |
+| `--base-description <text>`      | —         | Shoot context appended to every prompt.                                                           |
 | `--base-description-file <path>` | —         | Markdown file with shoot context. Mutually exclusive with `--base-description`.                   |
-| `--concurrency <n>`              | `2`       | Images described in parallel.                                                                     |
 
-How each adapter sends the image, and the cheap/fast model picked by default (override with `--ai-model`):
+Per-AI defaults, picked for short tags + one-sentence descriptions on stock-photo workflows. Override with `--ai-model` when you want stronger output.
 
-| CLI       | Default model         | Image flag                    | Schema enforcement       | Notes                                                                                                        |
-| --------- | --------------------- | ----------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `codex`   | `gpt-5-mini`          | native `--image`              | native `--output-schema` | Strongest fit. Runs `codex exec --sandbox read-only`.                                                        |
-| `gemini`  | `gemini-flash-latest` | `@<path>` reference in prompt | via prompt + parser      | Adds `-y` for non-interactive. Auto-tracks the newest Flash release.                                         |
-| `claude`  | `claude-haiku-4-5`    | `@<path>` reference in prompt | via prompt + parser      | Uses `claude -p`.                                                                                            |
-| `copilot` | CLI default           | file path mentioned in prompt | via prompt + parser      | Adds `--allow-all-tools --allow-all-paths -s --no-color --no-ask-user`. Vision quality depends on the model. |
+| CLI       | Default model         | Image flag                    | Schema enforcement       |
+| --------- | --------------------- | ----------------------------- | ------------------------ |
+| `codex`   | `gpt-5-mini`          | native `--image`              | native `--output-schema` |
+| `gemini`  | `gemini-flash-latest` | `@<path>` reference in prompt | via prompt + parser      |
+| `claude`  | `claude-haiku-4-5`    | `@<path>` reference in prompt | via prompt + parser      |
+| `copilot` | CLI default           | file path mentioned in prompt | via prompt + parser      |
 
-Defaults are picked for short tags + one-sentence descriptions on stock-photo workflows — fast and cheap. Override with `--ai-model gpt-5` (or `gemini-2.5-pro`, `claude-sonnet-4-6`, etc.) when you want stronger output.
+### Running the script with your shell's context
 
-Each call sends the proxy JPG, the EXIF/geocode/landmark facts, [`UNSPLASH_GUIDE.md`](./UNSPLASH_GUIDE.md), and your shoot context. No API keys are required — the adapter uses whatever auth you already have configured for the chosen CLI.
-
-### Commands, wrappers, and shell aliases
-
-If your shell aliases the CLI to a wrapper script (e.g. `gemini` → `~/my-executables/gemini-run.sh`), the alias **won't** be visible to the subprocess this tool spawns. Configure a command instead, similar to Docker or MCP `command`/`args` entries.
-
-**Per-run flag:**
+`bash run-ai-describe.sh` launches a fresh, non-interactive bash. It inherits exported env vars and `PATH`, but **not** your shell aliases, shell functions, NVM activation, or anything else defined in `.zshrc` / `.bashrc`. If you rely on a `gemini` alias that points at a wrapper script, or on NVM to select a Node version, run the script under your interactive shell instead:
 
 ```bash
-npm run dev -- describe \
-  --ai gemini \
-  --ai-command zsh \
-  --ai-command-arg -c \
-  --ai-command-arg '$(brew --prefix node)/bin/npm exec --no -- gemini "$@"' \
-  --ai-command-arg gemini
+zsh -i run-ai-describe.sh
+# or, for bash users:
+bash -i run-ai-describe.sh
 ```
 
-The `"$@"` is important for shell commands: this CLI appends the generated prompt/image/model args after your configured args.
+`-i` makes the shell interactive, which sources your rc file before running the script. Aliases expand, functions are available, NVM `nvm use` lines apply.
 
-**Env vars (sticky across runs):**
+For maximum fidelity (use the *exact* state of your current shell — same cwd, same env, same everything), `source` it:
 
 ```bash
-# in your shell rc or local .env; *_ARGS is a JSON string array
-GEMINI_COMMAND=zsh
-GEMINI_ARGS=["-c","$(brew --prefix node)/bin/npm exec --no -- gemini \"$@\"","gemini"]
-CODEX_COMMAND=zsh
-CODEX_ARGS=["-c","$(brew --prefix node)/bin/npm exec --no -- codex \"$@\"","codex"]
+source run-ai-describe.sh
 ```
 
-Precedence: `--ai-command` / `--ai-command-arg` > `*_COMMAND` / `*_ARGS` env vars > bare command on PATH. Run `npm run doctor` to confirm — when an override is active, the line will look like `gemini cli (via zsh -c ...): yes`. The `describe` summary also prints the resolved command in dim text after the model.
+Be aware that `source` runs the script in your current shell, so its `cd "$(dirname "$0")"` changes *your terminal's* working directory.
+
+### Re-running and retries
+
+`create-script` skips records that already have a successful `description` in `metadata.jsonl`. Each line in the emitted script is guarded by `[ -s proxies/<base>.json ]`, so re-running the script only processes images whose outputs are missing or empty. To redo one image: delete its `proxies/<base>.json`, rerun `create-script + bash + parse-ai-results`.
+
+The script is sequential by default. For parallel runs, pipe it through GNU parallel:
+
+```bash
+grep -v '^[[:space:]]*#' run-ai-describe.sh | grep -v '^[[:space:]]*$' | parallel -j 4
+```
+
+## `parse-ai-results` semantics
+
+For each record in `metadata.jsonl`:
+
+- **Missing** `proxies/<base>.json` — record stays pending. Reported as `missing`.
+- **Empty file** — record marked with `descriptionError = "empty output file"`. Reported as `failed`.
+- **Unparseable JSON** — record marked with `descriptionError = "could not parse: …"`. Reported as `failed`.
+- **Valid `ImageDescription`** — merged into `record.description`. Reported as `newly described`.
+
+`parse-ai-results` is safe to rerun. Exit code is always 0; failures show up in the summary and in `preview.html`.
 
 ## Geocoding & landmarks (optional)
 

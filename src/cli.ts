@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { Command, InvalidArgumentError } from "commander";
 
-import { runDescribe } from "./commands/describe.js";
+import { runCreateScript } from "./commands/createScript.js";
 import { runDoctor } from "./commands/doctor.js";
-import { runInspect } from "./commands/inspect.js";
+import { runParseAiResults } from "./commands/parseAiResults.js";
 import { runProcess } from "./commands/process.js";
 import { AI_CLI_NAMES } from "./services/aiCli.js";
 import { loadLocalEnv } from "./services/env.js";
-import type { AiCliName, DescribeOptions, ProcessOptions } from "./types.js";
+import type { AiCliName, CreateScriptOptions, ParseAiResultsOptions, ProcessOptions } from "./types.js";
 
 loadLocalEnv();
 
@@ -30,22 +30,26 @@ program
   });
 
 program
-  .command("describe")
+  .command("create-script")
+  .description("emit run-ai-describe.sh + per-image prompts. Does not call the AI.")
   .argument("[outDir]", "parent of image-description-cli/ from a previous process run. Defaults to OS temp.")
-  .option("--ai <cli>", `AI CLI to call (${AI_CLI_NAMES.join("|")})`, parseAiCli, "codex")
-  .option("--ai-command <command>", "command to launch the AI CLI (overrides PATH and *_COMMAND env vars)")
-  .option("--ai-command-arg <arg>", "argument passed before generated AI CLI args; repeat for multiple args", collectValues, [])
-  .option("--ai-model <id>", "model id passed through to the AI CLI")
-  .option("--base-description <text>", "shoot context appended to the prompt")
+  .option("--ai <cli>", `AI CLI the script will call (${AI_CLI_NAMES.join("|")})`, parseAiCli, "codex")
+  .option("--ai-model <id>", "model id appended to each AI invocation")
+  .option("--base-description <text>", "shoot context appended to every prompt")
   .option("--base-description-file <path>", "markdown file with shoot context (mutually exclusive with --base-description)")
-  .option("--concurrency <n>", "number of images to describe at once", parsePositiveInteger, 2)
-  .action(async (outDir: string | undefined, commandOptions: DescribeOptions) => {
-    await runDescribe({ ...commandOptions, outDir });
+  .action(async (outDir: string | undefined, commandOptions: CreateScriptOptions) => {
+    await runCreateScript({ ...commandOptions, outDir });
+  });
+
+program
+  .command("parse-ai-results")
+  .description("parse AI outputs from proxies/, merge into metadata.jsonl, write preview.html.")
+  .argument("[outDir]", "parent of image-description-cli/ from a previous process run. Defaults to OS temp.")
+  .action(async (outDir: string | undefined, commandOptions: ParseAiResultsOptions) => {
+    await runParseAiResults({ ...commandOptions, outDir });
   });
 
 program.command("doctor").description("check local tool availability").action(runDoctor);
-
-program.command("inspect").argument("<imagePath>", "image to inspect").action(runInspect);
 
 program.parseAsync().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : "Unknown error";
@@ -97,8 +101,4 @@ function parseAiCli(value: string): AiCliName {
   }
 
   throw new InvalidArgumentError(`--ai must be one of: ${AI_CLI_NAMES.join(", ")}`);
-}
-
-function collectValues(value: string, previous: string[]): string[] {
-  return [...previous, value];
 }
